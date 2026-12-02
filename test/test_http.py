@@ -164,3 +164,15 @@ class TestHttpRemoting(object):
         second_trace = second_call[2]["headers"]["X-B3-TraceId"]
 
         assert first_trace != second_trace
+
+    def test_retry_allows_non_idempotent_methods_with_urllib3_v2(self):
+        config = ServiceConfiguration()
+        config.uris = ["https://dummy/simple/api"]
+        config.max_num_retries = 2
+        service = RequestsClient.create(
+            SimpleService, user_agent="pytest", service_config=config
+        )
+        adapter = service._requests_session.get_adapter("https://dummy/simple/api")
+        retry = adapter.max_retries
+        assert retry.is_retry("POST", 503) is True
+        assert retry.is_retry("PUT", 429) is True
