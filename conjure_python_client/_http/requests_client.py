@@ -200,12 +200,15 @@ class RequestsClient(object):
     ) -> T:
         # setup retry to match java remoting
         # https://github.com/palantir/http-remoting/tree/3.12.0#quality-of-service-retry-failover-throttling
-        retry = RetryWithJitter(
-            total=service_config.max_num_retries,
-            read=0,  # do not retry read errors
-            status_forcelist=[308, 429, 503],
-            backoff_factor=float(service_config.backoff_slot_size) / 1000,
-        )
+        retry_kwargs: Dict[str, Any] = {
+            "total": service_config.max_num_retries,
+            "read": 0,  # do not retry read errors
+            "status_forcelist": [308, 429, 503],
+            "backoff_factor": float(service_config.backoff_slot_size) / 1000,
+        }
+        if hasattr(Retry, "DEFAULT_ALLOWED_METHODS"):
+            retry_kwargs["allowed_methods"] = None
+        retry = RetryWithJitter(**retry_kwargs)
         transport_adapter = TransportAdapter(
             max_retries=retry, enable_keep_alive=enable_keep_alive
         )
