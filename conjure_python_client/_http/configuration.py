@@ -12,7 +12,29 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 from dataclasses import dataclass, field
+from enum import Enum
 from typing import List, Optional
+
+
+class TlsKeyExchangeMode(str, Enum):
+    """Which TLS 1.3 key exchange groups a client offers.
+
+    Mirrors ``TlsKeyExchangeMode`` in conjure-java-runtime-api, Dialogue,
+    conjure-go-runtime and conjure-rust-runtime.
+    """
+
+    PREFER_PQ = "PREFER_PQ"
+    """Offer the post-quantum hybrid group X25519MLKEM768 first and classical
+    x25519 second, so servers that support post-quantum key exchange use it
+    and servers that do not fall back to classical key exchange. Default."""
+
+    STRICT_PQ = "STRICT_PQ"
+    """Offer only post-quantum groups and require TLS 1.3. Handshakes with
+    servers that do not support post-quantum key exchange fail."""
+
+    CLASSICAL = "CLASSICAL"
+    """Offer only classical groups. Use as an escape hatch, for example for
+    middleboxes that cannot handle the larger post-quantum ClientHello."""
 
 
 @dataclass
@@ -29,3 +51,6 @@ class ServiceConfiguration:
     read_timeout: float = 300
     max_num_retries: int = 4
     backoff_slot_size: int = 250
+    tls_key_exchange_mode: Optional[TlsKeyExchangeMode] = None
+    """TLS key exchange mode for clients built from this configuration.
+    ``None`` uses the default, ``TlsKeyExchangeMode.PREFER_PQ``."""

@@ -35,4 +35,6 @@ __all__ = [
     "Service",
     "ServiceConfiguration",
     "SslConfiguration",
+    "TlsKeyExchangeMode",
+    "TlsKeyExchangeModeUnsupportedError",
 ]

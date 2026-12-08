@@ -12,8 +12,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from .configuration import SslConfiguration, ServiceConfiguration
+from .configuration import (
+    SslConfiguration,
+    ServiceConfiguration,
+    TlsKeyExchangeMode,
+)
 from .requests_client import RequestsClient, Service, ConjureHTTPError
+from .tls_key_exchange import TlsKeyExchangeModeUnsupportedError
 
 __all__ = [
     "SslConfiguration",
@@ -21,4 +26,6 @@ __all__ = [
     "RequestsClient",
     "Service",
     "ConjureHTTPError",
+    "TlsKeyExchangeMode",
+    "TlsKeyExchangeModeUnsupportedError",
 ]

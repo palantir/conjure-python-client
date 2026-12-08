@@ -19,7 +19,12 @@ from requests.packages.urllib3.connection import HTTPConnection
 from requests.packages.urllib3.poolmanager import PoolManager
 from requests.packages.urllib3.util.ssl_ import create_urllib3_context
 from requests.packages.urllib3.util import Retry
-from .configuration import ServiceConfiguration
+from .configuration import ServiceConfiguration, TlsKeyExchangeMode
+from .tls_key_exchange import (
+    DEFAULT_TLS_KEY_EXCHANGE_MODE,
+    apply_tls_key_exchange_mode,
+    resolve_tls_key_exchange_mode,
+)
 
 import binascii
 import os
@@ -207,7 +212,9 @@ class RequestsClient(object):
             backoff_factor=float(service_config.backoff_slot_size) / 1000,
         )
         transport_adapter = TransportAdapter(
-            max_retries=retry, enable_keep_alive=enable_keep_alive
+            max_retries=retry,
+            enable_keep_alive=enable_keep_alive,
+            tls_key_exchange_mode=service_config.tls_key_exchange_mode,
         )
         # create a session, for shared connection polling, user agent, etc
         session = requests.Session()
@@ -231,11 +238,24 @@ class RequestsClient(object):
 class TransportAdapter(HTTPAdapter):
     """Transport adapter that allows customising ssl things"""
     ENABLE_KEEP_ALIVE_ATTR = "_enable_keep_alive"
+    TLS_KEY_EXCHANGE_MODE_ATTR = "_tls_key_exchange_mode"
 
-    __attrs__ = HTTPAdapter.__attrs__ + [ENABLE_KEEP_ALIVE_ATTR]
+    __attrs__ = HTTPAdapter.__attrs__ + [
+        ENABLE_KEEP_ALIVE_ATTR,
+        TLS_KEY_EXCHANGE_MODE_ATTR,
+    ]
 
-    def __init__(self, *args, enable_keep_alive: bool = False, **kwargs):
+    def __init__(
+        self,
+        *args,
+        enable_keep_alive: bool = False,
+        tls_key_exchange_mode: Optional[Union[TlsKeyExchangeMode, str]] = None,
+        **kwargs
+    ):
         self._enable_keep_alive = enable_keep_alive
+        self._tls_key_exchange_mode = resolve_tls_key_exchange_mode(
+            tls_key_exchange_mode
+        )
         super().__init__(*args, **kwargs)
 
     def init_poolmanager(
@@ -245,6 +265,8 @@ class TransportAdapter(HTTPAdapter):
         self._pool_maxsize = maxsize
         self._pool_block = block
         ssl_context = create_urllib3_context(ciphers=CIPHERS)
+        apply_tls_key_exchange_mode(ssl_context, self._tls_key_exchange_mode)
+        self._ssl_context = ssl_context
         keep_alive_pool_kwargs = {
             "socket_options": HTTPConnection.default_socket_options
             + KEEP_ALIVE_SOCKET_OPTIONS
@@ -259,9 +281,21 @@ class TransportAdapter(HTTPAdapter):
             **pool_kwargs
         )
 
+    def proxy_manager_for(self, proxy, **proxy_kwargs):
+        # requests builds proxy managers without the adapter's SSL context,
+        # so connections through a proxy would otherwise use urllib3's
+        # default context and ignore CIPHERS and the key exchange mode.
+        if proxy not in self.proxy_manager:
+            proxy_kwargs.setdefault("ssl_context", self._ssl_context)
+        return super().proxy_manager_for(proxy, **proxy_kwargs)
+
     def __setstate__(self, state):
         if self.ENABLE_KEEP_ALIVE_ATTR not in state:
             state[self.ENABLE_KEEP_ALIVE_ATTR] = False
+        if state.get(self.TLS_KEY_EXCHANGE_MODE_ATTR) is None:
+            state[self.TLS_KEY_EXCHANGE_MODE_ATTR] = (
+                DEFAULT_TLS_KEY_EXCHANGE_MODE
+            )
         super().__setstate__(state)  # type: ignore
 
 
