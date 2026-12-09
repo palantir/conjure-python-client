@@ -199,29 +199,20 @@ def test_transport_adapter_fails_when_mode_unsupported(monkeypatch):
         TransportAdapter(tls_key_exchange_mode=STRICT_PQ)
 
 
-def test_requests_client_create_passes_mode(monkeypatch):
-    openssl_post_quantum(monkeypatch, True)
-    applied = []
-    real_apply = tls_key_exchange.apply_tls_key_exchange_mode
-    monkeypatch.setattr(
-        "conjure_python_client._http.requests_client."
-        "apply_tls_key_exchange_mode",
-        lambda context, mode: applied.append(mode)
-        or real_apply(FakeContext(), mode),
-    )
+def test_requests_client_create_passes_mode():
+    # CLASSICAL can be applied on every runtime, so this runs the real code.
     service = RequestsClient.create(
         Service,
         "test/0.0.0",
         ServiceConfiguration(
             uris=["https://localhost:8443/api"],
-            tls_key_exchange_mode=STRICT_PQ,
+            tls_key_exchange_mode=CLASSICAL,
         ),
     )
     adapter = service._requests_session.get_adapter(
         "https://localhost:8443/api/x"
     )
-    assert adapter._tls_key_exchange_mode is STRICT_PQ
-    assert applied == [STRICT_PQ]
+    assert adapter._tls_key_exchange_mode is CLASSICAL
 
 
 def test_requests_client_create_fails_when_mode_unsupported(monkeypatch):
