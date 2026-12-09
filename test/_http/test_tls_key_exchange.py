@@ -127,7 +127,7 @@ def test_other_modes_keep_tls_versions(monkeypatch, mode):
 def test_without_set_groups_strict_pq_fails(monkeypatch):
     openssl_post_quantum(monkeypatch, True)
     with pytest.raises(
-        TlsKeyExchangeModeUnsupportedError, match="Python 3.15"
+        TlsKeyExchangeModeUnsupportedError, match="Python 3.15 or later"
     ):
         apply_tls_key_exchange_mode(
             FakeContext(has_set_groups=False), STRICT_PQ
@@ -155,7 +155,8 @@ def test_without_set_groups_prefer_pq_keeps_openssl_default(
 def test_old_openssl_strict_pq_fails(monkeypatch):
     openssl_post_quantum(monkeypatch, False)
     with pytest.raises(
-        TlsKeyExchangeModeUnsupportedError, match="OpenSSL 3.5"
+        TlsKeyExchangeModeUnsupportedError,
+        match="Python 3.15 or later linked against OpenSSL 3.5",
     ):
         apply_tls_key_exchange_mode(FakeContext(), STRICT_PQ)
 
@@ -180,19 +181,12 @@ def test_old_openssl_classical_keeps_default(monkeypatch, caplog):
     assert not caplog.records
 
 
-@pytest.mark.parametrize("mode", [STRICT_PQ, CLASSICAL])
-def test_rejected_groups_fail(monkeypatch, mode):
+@pytest.mark.parametrize("mode", list(TlsKeyExchangeMode))
+def test_rejected_groups_propagate(monkeypatch, mode):
     openssl_post_quantum(monkeypatch, True)
     context = FakeContext(set_groups_error=ssl.SSLError("no such group"))
-    with pytest.raises(TlsKeyExchangeModeUnsupportedError):
+    with pytest.raises(ssl.SSLError, match="no such group"):
         apply_tls_key_exchange_mode(context, mode)
-
-
-def test_rejected_groups_prefer_pq_warns(monkeypatch, caplog):
-    openssl_post_quantum(monkeypatch, True)
-    context = FakeContext(set_groups_error=ssl.SSLError("no such group"))
-    apply_tls_key_exchange_mode(context, PREFER_PQ)
-    assert any(r.levelname == "WARNING" for r in caplog.records)
 
 
 def test_transport_adapter_defaults_to_prefer_pq():

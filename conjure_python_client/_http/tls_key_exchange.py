@@ -103,81 +103,59 @@ def apply_tls_key_exchange_mode(
 ) -> None:
     """Configures ``context`` to offer the named groups of ``mode``.
 
-    Raises :class:`TlsKeyExchangeModeUnsupportedError` if the runtime cannot
-    enforce ``mode``. ``PREFER_PQ`` never raises; if the runtime cannot offer
-    post-quantum key exchange it logs a warning once and uses classical key
+    Raises :class:`TlsKeyExchangeModeUnsupportedError` for ``STRICT_PQ``
+    unless Python is 3.15+ and linked against OpenSSL 3.5+. On OpenSSL older
+    than 3.5, ``PREFER_PQ`` logs a warning once and uses classical key
     exchange.
     """
     mode = resolve_tls_key_exchange_mode(mode)
-    if mode is TlsKeyExchangeMode.STRICT_PQ:
-        # TLS 1.2 has no post-quantum key exchange.
-        context.minimum_version = ssl.TLSVersion.TLSv1_3
 
+    # OpenSSL < 3.5 or LibreSSL: no post-quantum key exchange, and the
+    # default groups are already classical.
     if not openssl_supports_post_quantum():
         if mode is TlsKeyExchangeMode.STRICT_PQ:
-            raise TlsKeyExchangeModeUnsupportedError(
-                "TLS key exchange mode STRICT_PQ requires the post-quantum "
-                "hybrid named group X25519MLKEM768, which {} does not "
-                "implement. Use a Python linked against OpenSSL 3.5 or "
-                "later.".format(ssl.OPENSSL_VERSION)
-            )
+            raise _strict_pq_unsupported()
         if mode is TlsKeyExchangeMode.PREFER_PQ:
-            _log_prefer_pq_unavailable(
-                "{} does not implement the post-quantum hybrid named group "
-                "X25519MLKEM768".format(ssl.OPENSSL_VERSION)
-            )
+            _log_prefer_pq_unavailable()
         return
 
-    # SSLContext.set_groups was added in Python 3.15.
+    # Python 3.15+ (SSLContext.set_groups) with OpenSSL 3.5+: exact groups.
     set_groups: Optional[Callable[[str], None]] = getattr(
         context, "set_groups", None
     )
     if set_groups is not None:
-        try:
-            set_groups(_NAMED_GROUPS[mode])
-        except ssl.SSLError as e:
-            if mode is not TlsKeyExchangeMode.PREFER_PQ:
-                raise TlsKeyExchangeModeUnsupportedError(
-                    "TLS key exchange mode {} requires named groups that "
-                    "{} does not enable: {}".format(
-                        mode.value, ssl.OPENSSL_VERSION, e
-                    )
-                ) from e
-            _log_prefer_pq_unavailable(
-                "{} rejected the post-quantum named groups: {}".format(
-                    ssl.OPENSSL_VERSION, e
-                )
-            )
+        if mode is TlsKeyExchangeMode.STRICT_PQ:
+            # TLS 1.2 has no post-quantum key exchange.
+            context.minimum_version = ssl.TLSVersion.TLSv1_3
+        set_groups(_NAMED_GROUPS[mode])
         return
 
+    # Python 3.9-3.14 with OpenSSL 3.5+: only a single curve can be chosen.
+    # PREFER_PQ keeps OpenSSL's defaults, which already offer X25519MLKEM768
+    # first and x25519 second, with key shares for both.
     if mode is TlsKeyExchangeMode.STRICT_PQ:
-        raise TlsKeyExchangeModeUnsupportedError(
-            "TLS key exchange mode STRICT_PQ requires Python 3.15 or later "
-            "(for ssl.SSLContext.set_groups); running Python {}".format(
-                sys.version.split()[0]
-            )
-        )
+        raise _strict_pq_unsupported()
     if mode is TlsKeyExchangeMode.CLASSICAL:
-        try:
-            context.set_ecdh_curve("X25519")
-        except (ssl.SSLError, ValueError) as e:
-            raise TlsKeyExchangeModeUnsupportedError(
-                "TLS key exchange mode CLASSICAL requires the named group "
-                "x25519, which {} does not enable: {}".format(
-                    ssl.OPENSSL_VERSION, e
-                )
-            ) from e
-    # PREFER_PQ: OpenSSL 3.5+ defaults already offer X25519MLKEM768 first
-    # and x25519 second, with key shares for both.
+        context.set_ecdh_curve("X25519")
 
 
-def _log_prefer_pq_unavailable(reason: str) -> None:
+def _strict_pq_unsupported() -> TlsKeyExchangeModeUnsupportedError:
+    return TlsKeyExchangeModeUnsupportedError(
+        "TLS key exchange mode STRICT_PQ requires Python 3.15 or later linked "
+        "against OpenSSL 3.5 or later; running Python {} with {}".format(
+            sys.version.split()[0], ssl.OPENSSL_VERSION
+        )
+    )
+
+
+def _log_prefer_pq_unavailable() -> None:
     global _logged_prefer_pq_unavailable
     if _logged_prefer_pq_unavailable:
         return
     _logged_prefer_pq_unavailable = True
     _log.warning(
-        "%s, so clients using TLS key exchange mode PREFER_PQ use classical "
-        "key exchange. This is only logged once.",
-        reason,
+        "%s does not implement the post-quantum hybrid named group "
+        "X25519MLKEM768, so clients using TLS key exchange mode PREFER_PQ use "
+        "classical key exchange. This is only logged once.",
+        ssl.OPENSSL_VERSION,
     )
