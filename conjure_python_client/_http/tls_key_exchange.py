@@ -37,18 +37,20 @@ from .configuration import TlsKeyExchangeMode
 
 DEFAULT_TLS_KEY_EXCHANGE_MODE = TlsKeyExchangeMode.PREFER_PQ
 
-# OpenSSL group list syntax (OpenSSL 3.5+): "*" sends a key share for the
-# group in the first ClientHello, and "?" skips a group this build does not
-# implement instead of failing. Required groups have no "?".
+# The named group allowlists match conjure-java-runtime's
+# TlsKeyExchangeModes. OpenSSL group list syntax (OpenSSL 3.5+): "*" sends a
+# key share for the group in the first ClientHello, and "?" skips a group
+# this build does not implement, as JSSE ignores unknown named groups.
+# STRICT_PQ requires X25519MLKEM768, so it has no "?".
 _NAMED_GROUPS: Dict[TlsKeyExchangeMode, str] = {
     TlsKeyExchangeMode.PREFER_PQ: ":".join(
         [
-            "*X25519MLKEM768",
+            "?*X25519MLKEM768",
             "?SecP384r1MLKEM1024",
             "?SecP256r1MLKEM768",
             "?MLKEM1024",
             "?MLKEM768",
-            "*X25519",
+            "?*X25519",
             "?secp384r1",
             "?secp256r1",
         ]
@@ -62,7 +64,7 @@ _NAMED_GROUPS: Dict[TlsKeyExchangeMode, str] = {
             "?MLKEM768",
         ]
     ),
-    TlsKeyExchangeMode.CLASSICAL: "X25519:?secp384r1:?secp256r1",
+    TlsKeyExchangeMode.CLASSICAL: "?X25519:?secp384r1:?secp256r1",
 }
 
 _log = logging.getLogger(__name__)

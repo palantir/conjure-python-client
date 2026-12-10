@@ -90,15 +90,15 @@ def test_service_configuration_defaults_to_no_mode():
     [
         (
             PREFER_PQ,
-            "*X25519MLKEM768:?SecP384r1MLKEM1024:?SecP256r1MLKEM768"
-            ":?MLKEM1024:?MLKEM768:*X25519:?secp384r1:?secp256r1",
+            "?*X25519MLKEM768:?SecP384r1MLKEM1024:?SecP256r1MLKEM768"
+            ":?MLKEM1024:?MLKEM768:?*X25519:?secp384r1:?secp256r1",
         ),
         (
             STRICT_PQ,
             "X25519MLKEM768:?SecP384r1MLKEM1024:?SecP256r1MLKEM768"
             ":?MLKEM1024:?MLKEM768",
         ),
-        (CLASSICAL, "X25519:?secp384r1:?secp256r1"),
+        (CLASSICAL, "?X25519:?secp384r1:?secp256r1"),
     ],
 )
 def test_set_groups_per_mode(monkeypatch, mode, expected):
