@@ -16,11 +16,13 @@ conjure-python-client leverages [requests](http://docs.python-requests.org/en/ma
 
 TLS 1.3 connections can use the post-quantum hybrid key exchange group `X25519MLKEM768` when Python's `ssl` module is linked against OpenSSL 3.5 or later. Each client uses one `TlsKeyExchangeMode`, fixed when it is built. The modes and their names match Dialogue, conjure-go-runtime and conjure-rust-runtime.
 
-| Mode | TLS versions | Named groups | Handshakes fail against |
+| Mode | TLS versions | Named groups allowlist | Handshakes fail against |
 |---|---|---|---|
-| `PREFER_PQ` (default) | as configured (TLS 1.3 and 1.2) | `X25519MLKEM768` first and `x25519` second, with key shares for both, then other post-quantum and classical groups | servers and middleboxes that cannot handle large ClientHello messages ([tldr.fail](https://tldr.fail)) |
-| `STRICT_PQ` | TLS 1.3 only | `X25519MLKEM768`, then other post-quantum groups | any server without post-quantum support |
-| `CLASSICAL` | as configured | `x25519`, then other classical groups | servers that only accept post-quantum key exchange |
+| `PREFER_PQ` (default) | as configured (TLS 1.3 and 1.2) | post-quantum groups (`X25519MLKEM768`, `SecP384r1MLKEM1024`, `SecP256r1MLKEM768`, `MLKEM1024`, `MLKEM768`) followed by classical groups (`x25519`, `secp384r1`, `secp256r1`); sends key shares for `X25519MLKEM768` and `x25519` | servers and middleboxes that cannot handle large ClientHello messages ([tldr.fail](https://tldr.fail)) |
+| `STRICT_PQ` | TLS 1.3 only | post-quantum groups only (`X25519MLKEM768`, `SecP384r1MLKEM1024`, `SecP256r1MLKEM768`, `MLKEM1024`, `MLKEM768`) | any server without post-quantum support (including TLS 1.2-only servers) |
+| `CLASSICAL` | as configured (TLS 1.3 and 1.2) | classical groups only (`x25519`, `secp384r1`, `secp256r1`) | servers that only accept post-quantum key exchange |
+
+These are the allowlists Dialogue uses. Python 3.9–3.14 cannot set them exactly; see the runtime table below.
 
 ```python
 from conjure_python_client import RequestsClient, ServiceConfiguration, TlsKeyExchangeMode

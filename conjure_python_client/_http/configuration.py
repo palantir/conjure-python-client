@@ -24,17 +24,22 @@ class TlsKeyExchangeMode(str, Enum):
     """
 
     PREFER_PQ = "PREFER_PQ"
-    """Offer the post-quantum hybrid group X25519MLKEM768 first and classical
-    x25519 second, so servers that support post-quantum key exchange use it
-    and servers that do not fall back to classical key exchange. Default."""
+    """Prefer post-quantum key exchange, falling back to classical. Offers
+    the post-quantum groups (X25519MLKEM768 most preferred) followed by the
+    classical groups (x25519 most preferred), with key shares for
+    X25519MLKEM768 and x25519, so servers without post-quantum support
+    negotiate classical key exchange without an extra round trip. Default."""
 
     STRICT_PQ = "STRICT_PQ"
-    """Offer only post-quantum groups and require TLS 1.3. Handshakes with
-    servers that do not support post-quantum key exchange fail."""
+    """Require post-quantum key exchange. Enables only TLS 1.3 and offers
+    only post-quantum groups (X25519MLKEM768 most preferred), so handshakes
+    with servers that do not support post-quantum key exchange fail."""
 
     CLASSICAL = "CLASSICAL"
-    """Offer only classical groups. Use as an escape hatch, for example for
-    middleboxes that cannot handle the larger post-quantum ClientHello."""
+    """Offer only classical groups (x25519 most preferred). Handshakes with
+    servers that require post-quantum key exchange fail. Use only as a last
+    resort, for example for middleboxes that cannot handle the larger
+    post-quantum ClientHello."""
 
 
 @dataclass
