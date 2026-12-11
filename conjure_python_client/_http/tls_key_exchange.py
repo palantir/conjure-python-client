@@ -11,22 +11,6 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Applies a :class:`TlsKeyExchangeMode` to an :class:`ssl.SSLContext`.
-
-What Python can enforce depends on the runtime:
-
-* Python 3.15+ linked against OpenSSL 3.5+ sets the exact named groups of
-  every mode with ``SSLContext.set_groups``.
-* Python 3.9-3.14 linked against OpenSSL 3.5+ has no API to choose groups
-  beyond a single classical curve. ``PREFER_PQ`` keeps OpenSSL's default,
-  which already offers X25519MLKEM768 first and x25519 second with key
-  shares for both. ``CLASSICAL`` restricts the context to x25519.
-  ``STRICT_PQ`` cannot be enforced, so building a client fails.
-* OpenSSL older than 3.5, or LibreSSL, cannot offer post-quantum key
-  exchange. ``STRICT_PQ`` fails, ``PREFER_PQ`` logs a warning once and uses
-  classical key exchange (as Dialogue does on JDKs without JEP 527), and
-  ``CLASSICAL`` keeps the default, which is already classical.
-"""
 
 import logging
 import ssl
@@ -37,11 +21,10 @@ from .configuration import TlsKeyExchangeMode
 
 DEFAULT_TLS_KEY_EXCHANGE_MODE = TlsKeyExchangeMode.PREFER_PQ
 
-# The named group allowlists match conjure-java-runtime's
-# TlsKeyExchangeModes. OpenSSL group list syntax (OpenSSL 3.5+): "*" sends a
-# key share for the group in the first ClientHello, and "?" skips a group
-# this build does not implement, as JSSE ignores unknown named groups.
-# STRICT_PQ requires X25519MLKEM768, so it has no "?".
+# OpenSSL group list syntax: "*" also sends a key share for the group in the
+# first ClientHello, so a server without post-quantum support can choose
+# x25519 without a HelloRetryRequest. "?" skips a group this OpenSSL build
+# doesn't implement; only STRICT_PQ requires one (X25519MLKEM768).
 _NAMED_GROUPS: Dict[TlsKeyExchangeMode, str] = {
     TlsKeyExchangeMode.PREFER_PQ: ":".join(
         [
@@ -78,8 +61,6 @@ class TlsKeyExchangeModeUnsupportedError(RuntimeError):
 def resolve_tls_key_exchange_mode(
     mode: Optional[Union[TlsKeyExchangeMode, str]],
 ) -> TlsKeyExchangeMode:
-    """Returns ``mode`` as a :class:`TlsKeyExchangeMode`, or the default
-    (``PREFER_PQ``) if it is ``None``."""
     if mode is None:
         return DEFAULT_TLS_KEY_EXCHANGE_MODE
     try:
@@ -92,8 +73,7 @@ def resolve_tls_key_exchange_mode(
 
 
 def openssl_supports_post_quantum() -> bool:
-    """Whether the OpenSSL that Python's ssl module uses implements
-    X25519MLKEM768, which OpenSSL added in 3.5."""
+    # OpenSSL added X25519MLKEM768 in 3.5. LibreSSL doesn't implement it.
     return ssl.OPENSSL_VERSION.startswith(
         "OpenSSL "
     ) and ssl.OPENSSL_VERSION_INFO >= (3, 5)
@@ -103,17 +83,11 @@ def apply_tls_key_exchange_mode(
     context: ssl.SSLContext,
     mode: Optional[Union[TlsKeyExchangeMode, str]],
 ) -> None:
-    """Configures ``context`` to offer the named groups of ``mode``.
-
-    Raises :class:`TlsKeyExchangeModeUnsupportedError` for ``STRICT_PQ``
-    unless Python is 3.15+ and linked against OpenSSL 3.5+. On OpenSSL older
-    than 3.5, ``PREFER_PQ`` logs a warning once and uses classical key
-    exchange.
-    """
     mode = resolve_tls_key_exchange_mode(mode)
 
     # OpenSSL < 3.5 or LibreSSL: no post-quantum key exchange, and the
-    # default groups are already classical.
+    # default groups are already classical. PREFER_PQ is the default mode, so
+    # it falls back to classical here rather than breaking every client.
     if not openssl_supports_post_quantum():
         if mode is TlsKeyExchangeMode.STRICT_PQ:
             raise _strict_pq_unsupported()

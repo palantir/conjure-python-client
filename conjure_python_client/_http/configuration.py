@@ -17,11 +17,7 @@ from typing import List, Optional
 
 
 class TlsKeyExchangeMode(str, Enum):
-    """Which TLS 1.3 key exchange groups a client offers.
-
-    Mirrors ``TlsKeyExchangeMode`` in conjure-java-runtime-api, Dialogue,
-    conjure-go-runtime and conjure-rust-runtime.
-    """
+    """Which TLS 1.3 key exchange groups a client offers."""
 
     PREFER_PQ = "PREFER_PQ"
     """Prefer post-quantum key exchange, falling back to classical. Offers
